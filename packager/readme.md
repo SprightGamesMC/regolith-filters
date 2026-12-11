@@ -125,6 +125,11 @@ The filter:
 
 ## Changelog
 
+### 1.0.3
+
+- An empty BP or RP folder no longer stops a `world` build. Regolith always creates both folders, so an empty folder of a pack that the
+  content type does not require now counts as no pack.
+
 ### 1.0.2
 
 - Approved the install script of `sharp` in `allowScripts`, so npm 11 no longer warns during install.

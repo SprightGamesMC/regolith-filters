@@ -185,6 +185,17 @@ describe("PackScanner.scan", () => {
         assert.deepEqual(factTexts(find(items, "test:secret")), ["Cannot be crafted"]);
     });
 
+    test("marks a vanilla item edit as a vanilla item that players can get", () => {
+        project.writeJson("BP/items/iron_ingot.json", {
+            "minecraft:item": { description: { identifier: "minecraft:iron_ingot" }, components: { "minecraft:food": { nutrition: 4 } } },
+        });
+
+        const ingot = find(scan().items, "minecraft:iron_ingot");
+
+        assert.deepEqual(factTexts(ingot), ["Vanilla item"]);
+        assert.equal(ingot.playerAccessible, true);
+    });
+
     test("leaves out vanilla items that only gain a recipe or are returned by one", () => {
         project.writePacks();
         project.writeJson("BP/recipes/bucket.json", {

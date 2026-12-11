@@ -190,10 +190,13 @@ export default class PackScanner {
             const itemRecipes = recipes.get(identifier) ?? [];
             const itemDrops = [...(drops.get(identifier) ?? [])];
             const itemTrades = [...(trades.get(identifier) ?? [])];
+            const isVanilla = Identifiers.isVanilla(identifier);
+            // A vanilla item keeps its vanilla recipes and sources, so it is never "Cannot be crafted"
+            const missingRecipeFact: CatalogFact = { text: isVanilla ? "Vanilla item" : "Cannot be crafted", isTag: true, recipe: null };
             const facts: CatalogFact[] =
                 itemRecipes.length > 0
                     ? itemRecipes.map((recipe) => ({ text: recipe.text, isTag: false, recipe: recipe.grid }))
-                    : [{ text: "Cannot be crafted", isTag: true, recipe: null }];
+                    : [missingRecipeFact];
 
             if (itemDrops.length > 0) {
                 facts.push({ text: `Dropped by ${itemDrops.sort().join(", ")}`, isTag: false, recipe: null });
@@ -208,7 +211,11 @@ export default class PackScanner {
                 identifier,
                 name: this.nameOf(identifier),
                 playerAccessible:
-                    definition?.isInCreativeMenu === true || itemRecipes.length > 0 || itemDrops.length > 0 || itemTrades.length > 0,
+                    isVanilla ||
+                    definition?.isInCreativeMenu === true ||
+                    itemRecipes.length > 0 ||
+                    itemDrops.length > 0 ||
+                    itemTrades.length > 0,
                 facts,
             };
         });

@@ -115,6 +115,16 @@ describe("Packager filesystem checks", () => {
         assert.equal(packager.isExistingDirectory(fixture.resolve("missing")), false);
         assert.equal(packager.isExistingDirectory(null), false);
     });
+
+    test("isEmptyDirectory is true only for an existing directory with no entries", () => {
+        fixture.makeDirectory("empty");
+        fixture.writeFile("full/manifest.json", "{}");
+
+        assert.equal(packager.isEmptyDirectory(fixture.resolve("empty")), true);
+        assert.equal(packager.isEmptyDirectory(fixture.resolve("full")), false);
+        assert.equal(packager.isEmptyDirectory(fixture.resolve("missing")), false);
+        assert.equal(packager.isEmptyDirectory(null), false);
+    });
 });
 
 describe("Packager.resolvePackManifestState", () => {
@@ -203,6 +213,17 @@ describe("Packager.collectPackErrors", () => {
 
         assert.equal(errors.length, 1);
         assert.match(errors[0], /missing required manifest\.json for resource pack/);
+    });
+
+    test("ignores empty BP and RP folders when the content type does not require them", () => {
+        fixture.makeDirectory("BP");
+        fixture.makeDirectory("RP");
+        fixture.writeFile("Worlds/manifest.json", "{}");
+        const args = createArgs("world");
+
+        args.packPaths.worldPath = fixture.resolve("Worlds");
+
+        assert.deepEqual(packager.collectPackErrors(args), []);
     });
 
     test("passes when required packs and manifests exist", () => {

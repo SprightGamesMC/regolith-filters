@@ -120,6 +120,10 @@ Each part replaces only its own default. Files are relative to `data/content_gui
 
 ## Changelog
 
+### 1.0.3
+
+- A vanilla item that a pack edits is now a "Vanilla item" that players can get. It is no longer marked "Cannot be crafted".
+
 ### 1.0.2
 
 - Vanilla items that only gain a recipe are no longer in the item list. The vanilla edits now state each of their recipes.

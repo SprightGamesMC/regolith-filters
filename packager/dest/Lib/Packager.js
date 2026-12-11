@@ -100,10 +100,19 @@ class Packager {
         if (packRules.requiresSkinPack && !this.isExistingDirectory(args.packPaths.skinPackPath)) {
             errors.push(`[Pack Content] missing required skin pack folder: ${args.packPaths.skinPackPath}`);
         }
-        this.collectManifestErrors(errors, args.packPaths.behaviorPackPath, "behavior pack");
-        this.collectManifestErrors(errors, args.packPaths.resourcePackPath, "resource pack");
-        this.collectManifestErrors(errors, args.packPaths.skinPackPath, "skin pack");
-        this.collectManifestErrors(errors, args.packPaths.worldPath, "world template");
+        const packs = [
+            { packPath: args.packPaths.behaviorPackPath, packLabel: "behavior pack", isRequired: packRules.requiresBehaviorPack },
+            { packPath: args.packPaths.resourcePackPath, packLabel: "resource pack", isRequired: packRules.requiresResourcePack },
+            { packPath: args.packPaths.skinPackPath, packLabel: "skin pack", isRequired: packRules.requiresSkinPack },
+            { packPath: args.packPaths.worldPath, packLabel: "world template", isRequired: packRules.requiresWorldTemplate },
+        ];
+        for (const { packPath, packLabel, isRequired } of packs) {
+            // Regolith always creates the BP and RP folders, so an empty folder of an optional pack is not a pack
+            if (!isRequired && this.isEmptyDirectory(packPath)) {
+                continue;
+            }
+            this.collectManifestErrors(errors, packPath, packLabel);
+        }
         return errors;
     }
     /**
@@ -156,7 +165,8 @@ class Packager {
      * @returns Pack source metadata.
      */
     createPackSourceState(sourcePath, args, packKind) {
-        if (!this.isExistingDirectory(sourcePath)) {
+        // An empty folder is not a pack. collectPackErrors already rejects an empty folder of a required pack
+        if (!this.isExistingDirectory(sourcePath) || this.isEmptyDirectory(sourcePath)) {
             return null;
         }
         const resolvedSourcePath = sourcePath;
@@ -607,6 +617,16 @@ class Packager {
             return false;
         }
         return fs_1.default.existsSync(directoryPath) && fs_1.default.statSync(directoryPath).isDirectory();
+    }
+    /**
+     * Determines whether a path points to an existing directory with no entries.
+     *
+     * @param directoryPath - Candidate directory path.
+     *
+     * @returns `true` when the directory exists and is empty.
+     */
+    isEmptyDirectory(directoryPath) {
+        return this.isExistingDirectory(directoryPath) && fs_1.default.readdirSync(directoryPath).length === 0;
     }
     /**
      * Resolves manifest state for a pack directory, enforcing exact filename casing.
