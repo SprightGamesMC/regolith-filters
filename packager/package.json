@@ -1,6 +1,6 @@
 {
     "name": "packager",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "author": "Spright",
     "description": "Regolith filter for packaging validated Minecraft Marketplace submissions",
     "license": "MIT",

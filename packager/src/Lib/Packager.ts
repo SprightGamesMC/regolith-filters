@@ -29,6 +29,9 @@ export default class Packager {
 
     static readonly ARCHIVE_STAT_CONCURRENCY = 32;
 
+    /** Number in the folder name of the first extra world resource pack. The main RP is `RP_<acronym>`, the first extra is `RP2_<acronym>`. */
+    static readonly FIRST_EXTRA_RESOURCE_PACK_NUMBER = 2;
+
     static readonly STORED_ARCHIVE_EXTENSION_SET = new Set([
         ".jpeg",
         ".jpg",
@@ -130,6 +133,12 @@ export default class Packager {
             { packPath: args.packPaths.resourcePackPath, packLabel: "resource pack", isRequired: packRules.requiresResourcePack },
             { packPath: args.packPaths.skinPackPath, packLabel: "skin pack", isRequired: packRules.requiresSkinPack },
             { packPath: args.packPaths.worldPath, packLabel: "world template", isRequired: packRules.requiresWorldTemplate },
+            { packPath: args.packPaths.standaloneResourcePackPath, packLabel: "standalone resource pack", isRequired: true },
+            ...args.packPaths.extraWorldResourcePackPaths.map((packPath) => ({
+                packPath,
+                packLabel: "extra world resource pack",
+                isRequired: true,
+            })),
         ];
 
         for (const { packPath, packLabel, isRequired } of packs) {
@@ -179,8 +188,16 @@ export default class Packager {
             return {
                 behaviorPack: this.createPackSourceState(args.packPaths.behaviorPackPath, args, "behavior_pack"),
                 buildTempPath,
+                extraWorldResourcePacks: args.packPaths.extraWorldResourcePackPaths
+                    .map((packPath) => this.createPackSourceState(packPath, args, "resource_pack"))
+                    .filter((packState): packState is PackSourceState => packState !== null),
                 resourcePack: this.createPackSourceState(args.packPaths.resourcePackPath, args, "resource_pack"),
                 skinPack: this.createPackSourceState(args.packPaths.skinPackPath, args, "skin_pack"),
+                standaloneResourcePack: this.createPackSourceState(
+                    args.packPaths.standaloneResourcePackPath,
+                    args,
+                    "standalone_resource_pack"
+                ),
                 worldTemplate: this.createPackSourceState(args.packPaths.worldPath, args, "world_template"),
             };
         } catch (error) {
@@ -291,6 +308,16 @@ export default class Packager {
                     );
                 }
 
+                this.appendExtraWorldResourcePacks(archive, stageState, args, "Content/world_template/resource_packs");
+
+                if (stageState.standaloneResourcePack) {
+                    this.appendPackDirectory(
+                        archive,
+                        stageState.standaloneResourcePack,
+                        this.joinArchivePath("Content/resource_packs", `RP_${args.contentAcronym}`)
+                    );
+                }
+
                 if (stageState.skinPack) {
                     this.appendPackDirectory(archive, stageState.skinPack, "Content/skin_pack");
                 }
@@ -349,6 +376,7 @@ export default class Packager {
                     );
                 }
 
+                this.appendExtraWorldResourcePacks(archive, stageState, args, "resource_packs");
                 this.appendWorldPackReferenceFiles(archive, stageState, "");
 
                 return;
@@ -506,38 +534,57 @@ export default class Packager {
     }
 
     /**
-     * Appends generated world pack-reference files for the active world template.
+     * Appends the extra world resource packs after the main RP.
      *
      * @param archive - Active archive instance.
-     * @param stageState - Archive source state returned by `stage()`.
-     * @param archiveRootPath - Archive-relative world-template root path.
+     * @param stageState - Archive source state.
+     * @param args - Validated packager arguments.
+     * @param archiveFolderPath - Archive-relative folder that contains the resource packs.
+     */
+    appendExtraWorldResourcePacks(archive: Archive, stageState: StageState, args: ResolvedArgs, archiveFolderPath: string): void {
+        stageState.extraWorldResourcePacks.forEach((packState, index) => {
+            const packNumber = Packager.FIRST_EXTRA_RESOURCE_PACK_NUMBER + index;
+
+            this.appendPackDirectory(archive, packState, this.joinArchivePath(archiveFolderPath, `RP${packNumber}_${args.contentAcronym}`));
+        });
+    }
+
+    /**
+     * Appends generated `world_behavior_packs.json` and `world_resource_packs.json` files. The world resource pack list starts with the main
+     * RP, then the extra world resource packs in their listed order.
+     *
+     * @param archive - Active archive instance.
+     * @param stageState - Archive source state.
+     * @param archiveRootPath - Archive-relative world root path.
      */
     appendWorldPackReferenceFiles(archive: Archive, stageState: StageState, archiveRootPath: string): void {
         this.appendWorldPackReferenceFile(
             archive,
-            stageState.behaviorPack?.packReference || null,
+            [stageState.behaviorPack?.packReference ?? null],
             this.joinArchivePath(archiveRootPath, "world_behavior_packs.json")
         );
         this.appendWorldPackReferenceFile(
             archive,
-            stageState.resourcePack?.packReference || null,
+            [stageState.resourcePack, ...stageState.extraWorldResourcePacks].map((packState) => packState?.packReference ?? null),
             this.joinArchivePath(archiveRootPath, "world_resource_packs.json")
         );
     }
 
     /**
-     * Appends a generated world pack-reference file when reference data exists.
+     * Appends one world pack reference file when at least one pack reference exists.
      *
      * @param archive - Active archive instance.
-     * @param packReference - World pack reference entry.
-     * @param archivePath - Archive-relative JSON file path.
+     * @param packReferences - Pack references in priority order. Missing references are skipped.
+     * @param archivePath - Archive-relative file path.
      */
-    appendWorldPackReferenceFile(archive: Archive, packReference: PackReference | null, archivePath: string): void {
-        if (!packReference) {
+    appendWorldPackReferenceFile(archive: Archive, packReferences: (PackReference | null)[], archivePath: string): void {
+        const presentReferences = packReferences.filter((packReference) => packReference !== null);
+
+        if (presentReferences.length === 0) {
             return;
         }
 
-        archive.append(JSON.stringify([packReference]), {
+        archive.append(JSON.stringify(presentReferences), {
             name: archivePath,
         });
     }

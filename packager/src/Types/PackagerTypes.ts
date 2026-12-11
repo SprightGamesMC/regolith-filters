@@ -56,8 +56,10 @@ export interface PackRules {
 /** Resolved project-relative content paths. */
 export interface ContentPaths {
     buildPath: string;
+    extraWorldResourcePackPaths: string[];
     marketingArtPath: string;
     skinPackPath: string | null;
+    standaloneResourcePackPath: string | null;
     storeArtPath: string;
     worldPath: string | null;
 }
@@ -65,8 +67,10 @@ export interface ContentPaths {
 /** Absolute pack directory paths. */
 export interface PackPaths {
     behaviorPackPath: string;
+    extraWorldResourcePackPaths: string[];
     resourcePackPath: string;
     skinPackPath: string | null;
+    standaloneResourcePackPath: string | null;
     worldPath: string | null;
 }
 
@@ -141,8 +145,10 @@ export interface PackSourceState {
 export interface StageState {
     behaviorPack: PackSourceState | null;
     buildTempPath: string;
+    extraWorldResourcePacks: PackSourceState[];
     resourcePack: PackSourceState | null;
     skinPack: PackSourceState | null;
+    standaloneResourcePack: PackSourceState | null;
     worldTemplate: PackSourceState | null;
 }
 

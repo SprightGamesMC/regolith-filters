@@ -37,6 +37,10 @@ export default abstract class PackagerFixture {
 
     static readonly SKIN_PACK_UUID = "44444444-4444-4444-8444-444444444444";
 
+    static readonly STANDALONE_RESOURCE_PACK_UUID = "55555555-5555-4555-8555-555555555555";
+
+    static readonly EXTRA_RESOURCE_PACK_UUID = "66666666-6666-4666-8666-666666666666";
+
     /**
      * Creates a complete addon fixture in a fresh temp directory.
      *
@@ -88,6 +92,23 @@ export default abstract class PackagerFixture {
         };
 
         return this.createResult(base, settings, "TestWorld", "mctemplate");
+    }
+
+    /**
+     * Creates a mash-up fixture. It is the world fixture plus a standalone texture pack and one extra world resource pack.
+     *
+     * @returns Fixture paths, settings JSON, and a cleanup callback.
+     */
+    static async createMashUp(): Promise<PackagerFixtureResult> {
+        const result = await this.createWorld();
+        const settings = JSON.parse(result.settingsJson);
+
+        this.writeManifest(path.resolve(result.projectRoot, "StandaloneRP"), this.STANDALONE_RESOURCE_PACK_UUID, "resources");
+        this.writeManifest(path.resolve(result.projectRoot, "WorldPacks", "rp0"), this.EXTRA_RESOURCE_PACK_UUID, "resources");
+        settings.paths.standalone_resource_pack_path = "StandaloneRP";
+        settings.paths.extra_world_resource_pack_paths = ["WorldPacks/rp0"];
+
+        return { ...result, settingsJson: JSON.stringify(settings) };
     }
 
     /**

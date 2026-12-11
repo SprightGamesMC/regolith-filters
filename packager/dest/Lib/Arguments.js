@@ -44,6 +44,9 @@ class Arguments {
         const storeArt = this.readObject(rawSettings, "store_art");
         const marketingArt = this.readObject(rawSettings, "marketing_art");
         const artPaths = this.resolveContentPaths(paths, projectRoot, contentType);
+        if (isStandaloneRp && artPaths.standaloneResourcePackPath) {
+            throw new Error(`Setting "is_standalone_rp" must be false when "paths.standalone_resource_pack_path" is set. The RP is then the world resource pack.`);
+        }
         const requiredRoles = AssetRequirements_1.REQUIRED_ROLES_BY_TYPE[contentType];
         this.validateArtMappings(storeArt, requiredRoles.store, "store_art");
         this.validateArtMappings(marketingArt, requiredRoles.marketing, "marketing_art");
@@ -67,8 +70,10 @@ class Arguments {
             minEngineVersion,
             packPaths: {
                 behaviorPackPath: path_1.default.resolve(cwd, "BP"),
+                extraWorldResourcePackPaths: artPaths.extraWorldResourcePackPaths,
                 resourcePackPath: path_1.default.resolve(cwd, "RP"),
                 skinPackPath: artPaths.skinPackPath,
+                standaloneResourcePackPath: artPaths.standaloneResourcePackPath,
                 worldPath: artPaths.worldPath,
             },
             marketingAssetContentName: archiveContentName,
@@ -244,6 +249,11 @@ class Arguments {
         const marketingArtPath = this.resolveRequiredPath(paths, "marketing_art_path", projectRoot);
         const worldPath = this.resolveOptionalPath(paths, "world_path", projectRoot);
         const skinPackPath = this.resolveOptionalPath(paths, "skin_pack_path", projectRoot);
+        const standaloneResourcePackPath = this.resolveOptionalPath(paths, "standalone_resource_pack_path", projectRoot);
+        const extraWorldResourcePackPaths = this.resolveOptionalPathList(paths, "extra_world_resource_pack_paths", projectRoot);
+        if (contentType !== "world" && (standaloneResourcePackPath || extraWorldResourcePackPaths.length > 0)) {
+            throw new Error(`Settings "paths.standalone_resource_pack_path" and "paths.extra_world_resource_pack_paths" are only for "world" content.`);
+        }
         if (contentType === "world" && !worldPath) {
             throw new Error(`Setting "paths.world_path" must be provided when "content_type" is "world".`);
         }
@@ -252,8 +262,10 @@ class Arguments {
         }
         return {
             buildPath,
+            extraWorldResourcePackPaths,
             marketingArtPath,
             skinPackPath,
+            standaloneResourcePackPath,
             storeArtPath,
             worldPath,
         };
@@ -309,6 +321,27 @@ class Arguments {
             throw new Error(`Path "${paths[key]}" for "paths.${key}" must point to a directory.`);
         }
         return resolvedPath;
+    }
+    /**
+     * Resolves an optional list of project-relative directory paths.
+     *
+     * @param paths - Raw path settings object.
+     * @param key - Path key to resolve.
+     * @param projectRoot - Absolute project root.
+     *
+     * @returns Absolute filesystem paths, or an empty list when the key is absent or null.
+     *
+     * @throws If the value is not a list, or a listed path is invalid.
+     */
+    static resolveOptionalPathList(paths, key, projectRoot) {
+        if (!Object.hasOwn(paths, key) || paths[key] === null) {
+            return [];
+        }
+        const value = paths[key];
+        if (!Array.isArray(value)) {
+            throw new Error(`Setting "paths.${key}" must be a list of strings or null.`);
+        }
+        return value.map((entry, index) => this.resolveRequiredPath({ [`${key}[${index}]`]: entry }, `${key}[${index}]`, projectRoot));
     }
     /**
      * Resolves an output directory path and allows it to be created later.

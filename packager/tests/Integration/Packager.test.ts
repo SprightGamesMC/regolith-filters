@@ -89,6 +89,32 @@ describe("Packager.run", () => {
         assert.ok(submissionEntryNames.includes("Content/world_template/world_behavior_packs.json"));
     });
 
+    test("lays out a mash-up with a standalone texture pack and an extra world resource pack", async () => {
+        fixture = await PackagerFixture.createMashUp();
+
+        await runPackager();
+
+        const submissionEntryNames = ZipReader.listEntryNames(fixture.submissionOutputPath);
+        assert.ok(submissionEntryNames.includes("Content/world_template/resource_packs/RP_TW/manifest.json"));
+        assert.ok(submissionEntryNames.includes("Content/world_template/resource_packs/RP2_TW/manifest.json"));
+
+        const standaloneManifest = JSON.parse(
+            ZipReader.readEntryText(fixture.submissionOutputPath, "Content/resource_packs/RP_TW/manifest.json")
+        );
+        assert.equal(standaloneManifest.header.uuid, PackagerFixture.STANDALONE_RESOURCE_PACK_UUID);
+        assert.deepEqual(standaloneManifest.header.version, [1, 2, 3]);
+
+        const gameEntryNames = ZipReader.listEntryNames(fixture.gameOutputPath);
+        const gameResourcePacks = gameEntryNames.filter((name) => /^resource_packs\/[^/]+\/manifest\.json$/.test(name));
+        assert.deepEqual(gameResourcePacks.sort(), ["resource_packs/RP2_TW/manifest.json", "resource_packs/RP_TW/manifest.json"]);
+
+        const resourceReferences = JSON.parse(ZipReader.readEntryText(fixture.gameOutputPath, "world_resource_packs.json"));
+        assert.deepEqual(
+            resourceReferences.map((reference: { pack_id: string }) => reference.pack_id),
+            [PackagerFixture.RESOURCE_PACK_UUID, PackagerFixture.EXTRA_RESOURCE_PACK_UUID]
+        );
+    });
+
     test("replaces stale world pack-reference files instead of copying them", async () => {
         fixture = await PackagerFixture.createWorld();
 

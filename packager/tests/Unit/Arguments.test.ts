@@ -219,6 +219,23 @@ describe("Arguments path resolvers", () => {
         assert.throws(() => Arguments.resolveOptionalPath({ world_path: "gone" }, "world_path", fixture.workspacePath), /does not exist/);
     });
 
+    test("resolveOptionalPathList returns an empty list when absent or null", () => {
+        assert.deepEqual(Arguments.resolveOptionalPathList({}, "packs", fixture.workspacePath), []);
+        assert.deepEqual(Arguments.resolveOptionalPathList({ packs: null }, "packs", fixture.workspacePath), []);
+    });
+
+    test("resolveOptionalPathList resolves each listed directory", () => {
+        fixture.makeDirectory("one");
+        fixture.makeDirectory("two");
+
+        assert.deepEqual(Arguments.resolveOptionalPathList({ packs: ["one", "two"] }, "packs", fixture.workspacePath), [
+            fixture.resolve("one"),
+            fixture.resolve("two"),
+        ]);
+        assert.throws(() => Arguments.resolveOptionalPathList({ packs: "one" }, "packs", fixture.workspacePath), /list of strings/);
+        assert.throws(() => Arguments.resolveOptionalPathList({ packs: ["gone"] }, "packs", fixture.workspacePath), /packs\[0\]/);
+    });
+
     test("resolveOutputPath allows a missing directory but rejects files", () => {
         fixture.writeFile("taken.txt", "x");
 
@@ -235,6 +252,27 @@ describe("Arguments path resolvers", () => {
         assert.throws(() => Arguments.resolveContentPaths(paths, fixture.workspacePath, "world"), /world_path/);
         assert.throws(() => Arguments.resolveContentPaths(paths, fixture.workspacePath, "skin_pack"), /skin_pack_path/);
         assert.equal(Arguments.resolveContentPaths(paths, fixture.workspacePath, "addon").worldPath, null);
+    });
+
+    test("resolveContentPaths allows the mash-up pack paths only for world content", () => {
+        fixture.makeDirectory("StoreArt");
+        fixture.makeDirectory("MarketingArt");
+        fixture.makeDirectory("World");
+        fixture.makeDirectory("StandaloneRP");
+
+        const paths = {
+            build_path: "build",
+            store_art_path: "StoreArt",
+            marketing_art_path: "MarketingArt",
+            world_path: "World",
+            standalone_resource_pack_path: "StandaloneRP",
+        };
+
+        assert.equal(
+            Arguments.resolveContentPaths(paths, fixture.workspacePath, "world").standaloneResourcePackPath,
+            fixture.resolve("StandaloneRP")
+        );
+        assert.throws(() => Arguments.resolveContentPaths(paths, fixture.workspacePath, "addon"), /only for "world" content/);
     });
 });
 

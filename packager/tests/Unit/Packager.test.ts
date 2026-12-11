@@ -190,8 +190,10 @@ describe("Packager.collectPackErrors", () => {
             contentType,
             packPaths: {
                 behaviorPackPath: fixture.resolve("BP"),
+                extraWorldResourcePackPaths: [],
                 resourcePackPath: fixture.resolve("RP"),
                 skinPackPath: null,
+                standaloneResourcePackPath: null,
                 worldPath: null,
             },
         } as ResolvedArgs;
