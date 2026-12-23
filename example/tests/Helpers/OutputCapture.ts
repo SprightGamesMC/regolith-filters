@@ -16,7 +16,12 @@ export default abstract class OutputCapture {
         let text = "";
 
         process.stdout.write = ((chunk: string | Uint8Array): boolean => {
-            text += typeof chunk === "string" ? chunk : chunk.toString();
+            // The test runner writes its results to standard output as bytes
+            if (typeof chunk !== "string") {
+                return original(chunk);
+            }
+
+            text += chunk;
 
             return true;
         }) as typeof process.stdout.write;

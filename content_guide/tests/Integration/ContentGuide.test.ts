@@ -24,7 +24,9 @@ describe("Main.run", () => {
             errorOutput += text;
             return true;
         }) as typeof process.stderr.write;
-        process.stdout.write = (() => true) as typeof process.stdout.write;
+        // The test runner writes its results to standard output as bytes
+        process.stdout.write = ((chunk: string | Uint8Array): boolean =>
+            typeof chunk === "string" || originalStdoutWrite.call(process.stdout, chunk)) as typeof process.stdout.write;
     });
 
     afterEach(() => {
