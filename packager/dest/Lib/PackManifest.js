@@ -51,6 +51,22 @@ class PackManifest {
         };
     }
     /**
+     * Lists the script modules in the manifest dependencies.
+     *
+     * @param manifestData - Parsed manifest.json value.
+     *
+     * @returns Script module names and versions.
+     */
+    static listScriptModules(manifestData) {
+        const dependencies = manifestData?.dependencies;
+        if (!Array.isArray(dependencies)) {
+            return [];
+        }
+        return dependencies
+            .filter((dependency) => dependency?.module_name !== undefined)
+            .map((dependency) => ({ name: String(dependency.module_name), version: String(dependency.version) }));
+    }
+    /**
      * Determines the manifest format version from parsed manifest data.
      *
      * @param manifestData - Parsed manifest.json object.

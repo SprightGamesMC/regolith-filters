@@ -32,6 +32,21 @@ export default class Packager {
     /** Number in the folder name of the first extra world resource pack. The main RP is `RP_<acronym>`, the first extra is `RP2_<acronym>`. */
     static readonly FIRST_EXTRA_RESOURCE_PACK_NUMBER = 2;
 
+    /** Script module that only test code uses. */
+    static readonly GAMETEST_MODULE_NAME = "@minecraft/server-gametest";
+
+    /** Matches a beta version of a script module, such as `1.0.0-beta` or `beta`. */
+    static readonly BETA_VERSION_PATTERN = /beta/i;
+
+    /** Matches a JavaScript or TypeScript file. */
+    static readonly SCRIPT_FILE_PATTERN = /\.[cm]?[jt]s$/i;
+
+    /** Matches the path of a file in a `Tests` folder. The match ends at the first `Tests` folder. */
+    static readonly TEST_FOLDER_PATTERN = /^scripts\/(?:.*?\/)?tests(?=\/)/i;
+
+    /** Matches the entry file of the test build, compiled or not. */
+    static readonly TEST_ENTRY_PATTERN = /^scripts\/(?:.*\/)?main\.dev\.[cm]?[jt]s$/i;
+
     static readonly STORED_ARCHIVE_EXTENSION_SET = new Set([
         ".jpeg",
         ".jpg",
@@ -150,6 +165,11 @@ export default class Packager {
             this.collectManifestErrors(errors, packPath, packLabel);
         }
 
+        // Other content types do not package the behavior pack
+        if (args.contentType === "addon" || args.contentType === "world") {
+            this.collectTestCodeErrors(errors, args.packPaths.behaviorPackPath);
+        }
+
         return errors;
     }
 
@@ -172,6 +192,63 @@ export default class Packager {
         }
 
         errors.push(`[Pack Content] missing required manifest.json for ${packLabel}: ${manifestState.expectedPath}`);
+    }
+
+    /**
+     * Adds validation errors for test code and beta script modules in the behavior pack.
+     *
+     * @param errors - Mutable validation error list.
+     * @param behaviorPackPath - Candidate behavior pack directory path.
+     */
+    collectTestCodeErrors(errors: string[], behaviorPackPath: string): void {
+        if (!this.isExistingDirectory(behaviorPackPath)) {
+            return;
+        }
+
+        const testFolderPathSet = new Set<string>();
+
+        for (const relativePath of this.listFilesRecursive(behaviorPackPath)) {
+            const filePath = this.normalizeArchivePath(relativePath);
+            const testFolderPath = Packager.TEST_FOLDER_PATTERN.exec(filePath)?.[0];
+
+            if (testFolderPath) {
+                testFolderPathSet.add(testFolderPath);
+                continue;
+            }
+
+            if (Packager.TEST_ENTRY_PATTERN.test(filePath)) {
+                errors.push(`[Test Code] the behavior pack contains the entry file of the test build: ${filePath}`);
+                continue;
+            }
+
+            if (
+                Packager.SCRIPT_FILE_PATTERN.test(filePath) &&
+                fs.readFileSync(path.resolve(behaviorPackPath, relativePath), "utf8").includes(Packager.GAMETEST_MODULE_NAME)
+            ) {
+                errors.push(`[Test Code] a script contains "${Packager.GAMETEST_MODULE_NAME}": ${filePath}`);
+            }
+        }
+
+        for (const testFolderPath of testFolderPathSet) {
+            errors.push(`[Test Code] the behavior pack contains a test folder: ${testFolderPath}`);
+        }
+
+        const manifestState = this.resolvePackManifestState(behaviorPackPath);
+
+        if (manifestState.status !== "exact") {
+            return;
+        }
+
+        for (const { name, version } of PackManifest.listScriptModules(JsonTools.loadFile(manifestState.expectedPath))) {
+            if (name === Packager.GAMETEST_MODULE_NAME) {
+                errors.push(`[Test Code] manifest.json contains the script module "${name}"`);
+                continue;
+            }
+
+            if (Packager.BETA_VERSION_PATTERN.test(version)) {
+                errors.push(`[Test Code] manifest.json contains the script module "${name}" with the beta version "${version}"`);
+            }
+        }
     }
 
     /**

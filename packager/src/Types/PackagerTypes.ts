@@ -126,6 +126,12 @@ export interface ManifestOptions {
     packKind: string;
 }
 
+/** Script module dependency of a manifest. */
+export interface ScriptModule {
+    name: string;
+    version: string;
+}
+
 /** Pack manifest lookup result. */
 export interface ManifestState {
     actualPath: string | null;

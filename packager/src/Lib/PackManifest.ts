@@ -1,5 +1,5 @@
 import JsonTools from "./JsonTools";
-import type { ManifestOptions, PackReference, VersionTuple } from "../Types/PackagerTypes";
+import type { ManifestOptions, PackReference, ScriptModule, VersionTuple } from "../Types/PackagerTypes";
 
 /**
  * Updates version fields in Minecraft pack manifest.json files.
@@ -57,6 +57,25 @@ export default class PackManifest {
             pack_id: packId,
             version: [...contentVersion],
         };
+    }
+
+    /**
+     * Lists the script modules in the manifest dependencies.
+     *
+     * @param manifestData - Parsed manifest.json value.
+     *
+     * @returns Script module names and versions.
+     */
+    static listScriptModules(manifestData: unknown): ScriptModule[] {
+        const dependencies = (manifestData as { dependencies?: unknown } | null)?.dependencies;
+
+        if (!Array.isArray(dependencies)) {
+            return [];
+        }
+
+        return dependencies
+            .filter((dependency) => dependency?.module_name !== undefined)
+            .map((dependency) => ({ name: String(dependency.module_name), version: String(dependency.version) }));
     }
 
     /**

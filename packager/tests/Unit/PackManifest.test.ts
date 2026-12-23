@@ -13,6 +13,22 @@ describe("PackManifest.detectFormatVersion", () => {
     });
 });
 
+describe("PackManifest.listScriptModules", () => {
+    test("lists only the dependencies with a module name", () => {
+        const manifest = {
+            dependencies: [null, { uuid: "abc", version: [1, 0, 0] }, { module_name: "@minecraft/server", version: "2.0.0" }],
+        };
+
+        assert.deepEqual(PackManifest.listScriptModules(manifest), [{ name: "@minecraft/server", version: "2.0.0" }]);
+    });
+
+    test("returns an empty list without a dependency list", () => {
+        assert.deepEqual(PackManifest.listScriptModules({}), []);
+        assert.deepEqual(PackManifest.listScriptModules(null), []);
+        assert.deepEqual(PackManifest.listScriptModules({ dependencies: "x" }), []);
+    });
+});
+
 describe("PackManifest.formatVersion", () => {
     test("emits an array below format 3", () => {
         assert.deepEqual(PackManifest.formatVersion([1, 2, 3], 2), [1, 2, 3]);

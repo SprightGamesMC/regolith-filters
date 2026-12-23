@@ -53,6 +53,7 @@ Install with `regolith install github.com/SprightGamesMC/regolith-filters/packag
 The filter:
 
 - validates store art, marketing art, and staged pack manifests before packaging starts
+- stops before it writes a file when the behavior pack contains test code or a beta script module
 - maps art roles from `config.json` into Marketplace output filenames
 - stages BP, RP, world template, and skin pack content based on `content_type`
 - updates `manifest.json` version fields and keeps the original version format, whether v1, v2, or v3
@@ -122,6 +123,11 @@ The filter:
 
 ## Notes
 
+- For `addon` and `world` content, the build fails when the behavior pack contains one of these. The packager then does not change the
+  existing output files.
+    - A `Tests` folder, a `Main.dev.js` file, or a `Main.dev.ts` file at any level of `scripts`
+    - `@minecraft/server-gametest` in `manifest.json` or in a script file, including a comment
+    - A script module with a beta version, such as `1.0.0-beta` or `beta`
 - Any staged pack folder that is present must include a root `manifest.json`.
 - Configured `paths.*` values must be relative to the project and cannot escape the project root.
 - Art filenames are resolved against their configured art folder and must stay inside that folder.
@@ -132,6 +138,10 @@ The filter:
 - Marketing art keeps its original file extension in the packaged output, so PSD inputs stay PSD and JPEG inputs stay JPEG.
 
 ## Changelog
+
+### 1.0.5
+
+- The build of `addon` and `world` content now fails when the behavior pack contains test code or a beta script module.
 
 ### 1.0.4
 

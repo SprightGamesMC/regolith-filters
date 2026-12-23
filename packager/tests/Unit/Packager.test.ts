@@ -228,12 +228,132 @@ describe("Packager.collectPackErrors", () => {
         assert.deepEqual(packager.collectPackErrors(args), []);
     });
 
+    for (const contentType of ["addon", "world"] as const) {
+        test(`reports test code for the content type "${contentType}"`, () => {
+            fixture.writeFile("BP/manifest.json", "{}");
+            fixture.writeFile("RP/manifest.json", "{}");
+            fixture.writeFile("BP/scripts/Tests/Example.js", "export {};");
+
+            assert.ok(packager.collectPackErrors(createArgs(contentType)).some((error) => error.startsWith("[Test Code]")));
+        });
+    }
+
+    for (const contentType of ["texture_pack", "skin_pack"] as const) {
+        test(`ignores test code for the content type "${contentType}"`, () => {
+            fixture.writeFile("BP/manifest.json", "{}");
+            fixture.writeFile("RP/manifest.json", "{}");
+            fixture.writeFile("Skins/manifest.json", "{}");
+            fixture.writeFile("BP/scripts/Tests/Example.js", "export {};");
+            const args = createArgs(contentType);
+
+            args.packPaths.skinPackPath = fixture.resolve("Skins");
+
+            assert.deepEqual(packager.collectPackErrors(args), []);
+        });
+    }
+
     test("passes when required packs and manifests exist", () => {
         fixture.writeFile("BP/manifest.json", "{}");
         fixture.writeFile("RP/manifest.json", "{}");
 
         assert.deepEqual(packager.collectPackErrors(createArgs("addon")), []);
     });
+});
+
+describe("Packager.collectTestCodeErrors", () => {
+    const packager = new Packager(process.cwd(), process.cwd());
+    let fixture: ProjectFixture;
+
+    beforeEach(() => {
+        fixture = new ProjectFixture();
+        fixture.writeFile("BP/manifest.json", "{}");
+    });
+
+    afterEach(() => {
+        fixture.dispose();
+    });
+
+    /**
+     * Collects the test code errors of the behavior pack in the fixture.
+     *
+     * @returns Validation error messages.
+     */
+    function collectErrors(): string[] {
+        const errors: string[] = [];
+        packager.collectTestCodeErrors(errors, fixture.resolve("BP"));
+        return errors;
+    }
+
+    /**
+     * Writes a manifest with one script module.
+     *
+     * @param moduleName - Script module name.
+     * @param version - Script module version.
+     */
+    function writeManifest(moduleName: string, version: string): void {
+        fixture.writeFile("BP/manifest.json", JSON.stringify({ dependencies: [{ module_name: moduleName, version }] }));
+    }
+
+    test("accepts a behavior pack without test code", () => {
+        writeManifest("@minecraft/server", "2.12.0");
+        fixture.writeFile("BP/scripts/Main.js", 'import "@minecraft/server";');
+        fixture.writeFile("BP/scripts/Game/TestsUtil.js", "export {};");
+        fixture.writeFile("BP/scripts/Game/Main.dev.json", "{}");
+        fixture.writeFile("BP/entities/tests/example.json", "{}");
+
+        assert.deepEqual(collectErrors(), []);
+    });
+
+    test("accepts a missing behavior pack", () => {
+        const errors: string[] = [];
+
+        packager.collectTestCodeErrors(errors, fixture.resolve("Missing"));
+
+        assert.deepEqual(errors, []);
+    });
+
+    test("reports each test folder once", () => {
+        fixture.writeFile("BP/scripts/Tests/First.js", 'import "@minecraft/server-gametest";');
+        fixture.writeFile("BP/scripts/Tests/Unit/Second.js", "export {};");
+        fixture.writeFile("BP/scripts/dist/tests/Third.js", "export {};");
+
+        assert.deepEqual(collectErrors().sort(), [
+            "[Test Code] the behavior pack contains a test folder: scripts/Tests",
+            "[Test Code] the behavior pack contains a test folder: scripts/dist/tests",
+        ]);
+    });
+
+    for (const filePath of ["scripts/Main.dev.js", "scripts/main.dev.js", "scripts/dist/Main.dev.js", "scripts/Main.dev.ts"]) {
+        test(`reports the entry file of the test build in "${filePath}"`, () => {
+            fixture.writeFile(`BP/${filePath}`, "export {};");
+
+            assert.deepEqual(collectErrors(), [`[Test Code] the behavior pack contains the entry file of the test build: ${filePath}`]);
+        });
+    }
+
+    for (const filePath of ["scripts/Game/Example.js", "scripts/Game/Example.mjs", "scripts/Game/Example.ts"]) {
+        test(`reports the GameTest module in "${filePath}"`, () => {
+            fixture.writeFile(`BP/${filePath}`, 'void import("@minecraft/server-gametest");');
+
+            assert.deepEqual(collectErrors(), [`[Test Code] a script contains "@minecraft/server-gametest": ${filePath}`]);
+        });
+    }
+
+    test("reports the GameTest module in the manifest", () => {
+        writeManifest("@minecraft/server-gametest", "1.0.0");
+
+        assert.deepEqual(collectErrors(), ['[Test Code] manifest.json contains the script module "@minecraft/server-gametest"']);
+    });
+
+    for (const version of ["1.0.0-beta", "beta", "1.0.0-Beta", "2.13.0-beta.1.26.70-stable"]) {
+        test(`reports a script module with the version "${version}"`, () => {
+            writeManifest("@minecraft/server", version);
+
+            assert.deepEqual(collectErrors(), [
+                `[Test Code] manifest.json contains the script module "@minecraft/server" with the beta version "${version}"`,
+            ]);
+        });
+    }
 });
 
 describe("Packager.listFilesRecursive", () => {

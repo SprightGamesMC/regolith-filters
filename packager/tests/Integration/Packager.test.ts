@@ -156,6 +156,23 @@ describe("Packager.run", () => {
         assert.ok(fs.existsSync(fixture.gameOutputPath));
     });
 
+    test("keeps the existing outputs when the behavior pack contains test code", async () => {
+        fixture = await PackagerFixture.createAddon();
+        await runPackager();
+        const buildPath = path.dirname(fixture.gameOutputPath);
+        const fileNames = fs.readdirSync(buildPath);
+        const submissionFile = fs.readFileSync(fixture.submissionOutputPath);
+        const gameFile = fs.readFileSync(fixture.gameOutputPath);
+
+        fs.mkdirSync(path.resolve(fixture.cwd, "BP", "scripts", "Tests"), { recursive: true });
+        fs.writeFileSync(path.resolve(fixture.cwd, "BP", "scripts", "Tests", "Example.js"), "export {};");
+
+        await assert.rejects(runPackager(), /contains a test folder: scripts\/Tests/);
+        assert.deepEqual(fs.readdirSync(buildPath), fileNames);
+        assert.deepEqual(fs.readFileSync(fixture.submissionOutputPath), submissionFile);
+        assert.deepEqual(fs.readFileSync(fixture.gameOutputPath), gameFile);
+    });
+
     test("rejects when a required pack folder is missing", async () => {
         fixture = await PackagerFixture.createAddon();
 
