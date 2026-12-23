@@ -89,6 +89,9 @@ export default class TsCompileFilter {
     /** Absolute paths to emitted JavaScript outputs. */
     private emittedOutputPaths: string[];
 
+    /** Comparison keys of the files that `exclude` removes. */
+    private excludedPathKeys: Set<string>;
+
     /**
      * Creates the filter instance.
      *
@@ -129,6 +132,7 @@ export default class TsCompileFilter {
         this.resolvedPaths = null;
         this.entrySourceAnalysis = null;
         this.emittedOutputPaths = [];
+        this.excludedPathKeys = new Set();
     }
 
     /**
@@ -147,6 +151,7 @@ export default class TsCompileFilter {
         });
 
         await this.timing.timeStage("Compile", async () => {
+            await this.compiler.validateExcludedImports(this.settings, this.excludedPathKeys);
             this.emittedOutputPaths = await this.compiler.compile(this.settings);
         });
 
@@ -239,6 +244,7 @@ export default class TsCompileFilter {
             sourceEntry: TsCompileFilter.DEFAULT_SOURCE_ENTRY,
             keepSource: false,
             enableDebugger: false,
+            exclude: [] as string[],
             disableManifestModification: false,
         };
         const settings = { ...defaults, ...rawSettings } as unknown as TsCompileSettings;
@@ -263,6 +269,7 @@ export default class TsCompileFilter {
         this.resolvedPaths = null;
         this.entrySourceAnalysis = null;
         this.emittedOutputPaths = [];
+        this.excludedPathKeys = new Set();
     }
 
     /**
@@ -357,6 +364,7 @@ export default class TsCompileFilter {
             sourceDir: "string",
             keepSource: "boolean",
             enableDebugger: "boolean",
+            exclude: "array",
             debuggerProfile: "string",
             disableManifestModification: "boolean",
         };
@@ -369,6 +377,10 @@ export default class TsCompileFilter {
             }
 
             this.ensureSettingType(key, expectedType);
+        }
+
+        if (this.settings.exclude.some((pattern) => typeof pattern !== "string")) {
+            throw new TypeError(`Setting "exclude" must contain only strings.`);
         }
 
         const requiresModuleUUID = !this.settings.disableManifestModification || this.settings.enableDebugger;
@@ -555,11 +567,42 @@ export default class TsCompileFilter {
     }
 
     /**
+     * Finds the source files that `exclude` removes from the build. Warns about each pattern that matches no files.
+     *
+     * @returns Comparison keys of the files.
+     */
+    resolveExcludedPathKeys(): Set<string> {
+        const excludedPathKeys = new Set<string>();
+
+        for (const pattern of this.settings.exclude) {
+            const projectPattern = FilterPaths.joinRelativePath(this.settings.sourceDir, pattern);
+            // The second pattern lets a folder path exclude every file in the folder
+            const matches = globSync([projectPattern, `${projectPattern}/**`], { cwd: this.projectRoot, nodir: true });
+
+            if (matches.length === 0) {
+                this.logger.warn(`The "exclude" pattern "${pattern}" matches no files in "${this.settings.sourceDir}".`);
+            }
+
+            for (const match of matches) {
+                excludedPathKeys.add(FilterPaths.createComparisonKey(match));
+            }
+        }
+
+        return excludedPathKeys;
+    }
+
+    /**
      * Applies the filter's internal esbuild entry points.
      *
-     * @throws If no supported script files are found for a split build.
+     * @throws If `exclude` removes the source entry, or if no supported script files are found for a split build.
      */
     configureEntryPoint(): void {
+        this.excludedPathKeys = this.resolveExcludedPathKeys();
+
+        if (this.excludedPathKeys.has(FilterPaths.createComparisonKey(this.getSourceEntryProjectPath()))) {
+            throw new Error(`"exclude" must not remove "sourceEntry" ("${this.settings.sourceEntry}") from the build.`);
+        }
+
         if (this.settings.buildOptions.bundle !== false) {
             this.settings.buildOptions.entryPoints = [this.getSourceEntryProjectPath()];
             this.entrySourceAnalysis = null;
@@ -572,7 +615,10 @@ export default class TsCompileFilter {
             nodir: true,
         })
             .map((match) => FilterPaths.normalizeRelativePath(match))
-            .filter((entryPoint) => this.isScriptEntryPath(entryPoint));
+            .filter(
+                (entryPoint) =>
+                    this.isScriptEntryPath(entryPoint) && !this.excludedPathKeys.has(FilterPaths.createComparisonKey(entryPoint))
+            );
 
         if (entryPoints.length === 0) {
             throw new Error(

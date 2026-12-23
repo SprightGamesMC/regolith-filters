@@ -40,6 +40,7 @@ The filter:
 | `moduleUUID`                  | string                                                   | Required when `disableManifestModification` is `false` or `enableDebugger` is `true` | UUID v4 used for the script module and the debugger launch config.                                                                                               |
 | `sourceDir`                   | string                                                   | `BP/scripts/src`                                                                     | Source folder relative to the project. `sourceEntry` is resolved from here.                                                                                      |
 | `sourceEntry`                 | string                                                   | `main.ts`                                                                            | Entry file relative to `sourceDir`. Supported script extensions compile to `.js`.                                                                                |
+| `exclude`                     | string[]                                                 | `[]`                                                                                 | Paths or glob patterns of source files to leave out of the build, relative to `sourceDir`.                                                                       |
 | `keepSource`                  | boolean                                                  | `false`                                                                              | Keep source files and write output to `.regolith/tmp/BP/scripts/dist` instead of `.regolith/tmp/BP/scripts`.                                                     |
 | `enableDebugger`              | boolean                                                  | `false`                                                                              | Enable Windows debugger support with sourcemaps and VS Code launch config updates. Requires `buildOptions.minify: false` and `debuggerProfile`.                  |
 | `debuggerProfile`             | string                                                   | Required when `enableDebugger` is `true`                                             | Regolith profile name used to resolve debugger export paths. Use the same profile that runs `tscompile`.                                                         |
@@ -57,6 +58,7 @@ The filter:
     "moduleUUID": "", // Must be defined (example value: 00000000-0000-4000-8000-000000000000)
     "sourceDir": "BP/scripts/src",
     "sourceEntry": "main.ts",
+    "exclude": [],
     "keepSource": false,
     "enableDebugger": false,
     "disableManifestModification": false
@@ -83,6 +85,10 @@ module.exports = {
 - `buildOptions.entryPoints` is not supported. Use `sourceEntry` for bundled builds.
 - When `buildOptions.bundle` is `false`, tscompile compiles every supported script file under `sourceDir`. `.json` imports are not supported
   in that mode.
+- `exclude` accepts file paths, folder paths, and glob patterns, such as `Example.ts`, `Example`, and `Example/**`. Windows and macOS ignore
+  the letter case of paths. The filter logs a warning when a pattern matches no files.
+- The build fails when a compiled file imports an excluded file. An import that TypeScript removes, such as `import type`, is allowed.
+- When `keepSource` is `true`, the excluded source files stay in the behavior pack with the other source files.
 - `moduleUUID` must be a valid UUID v4 when manifest modification or debugger support is enabled.
 - When `keepSource` is `false`, `sourceDir` must stay inside the local behavior pack scripts folder. Compiled output goes to
   `.regolith/tmp/BP/scripts`.
@@ -91,6 +97,10 @@ module.exports = {
 - `enableDebugger` works only on Windows, requires `debuggerProfile`, and does not support minified builds.
 
 ## Changelog
+
+### 1.0.3
+
+- Added `exclude`, so a profile can leave source files out of the build. The build fails when a compiled file imports an excluded file.
 
 ### 1.0.2
 

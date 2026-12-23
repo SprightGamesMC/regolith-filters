@@ -38,6 +38,7 @@ describe("TsCompileFilter.createSettings", () => {
         assert.equal(settings.sourceEntry, "main.ts");
         assert.equal(settings.keepSource, false);
         assert.equal(settings.enableDebugger, false);
+        assert.deepEqual(settings.exclude, []);
         assert.equal(settings.buildOptions.bundle, true);
         assert.equal(settings.buildOptions.minify, true);
         assert.deepEqual(settings.modules, ["@minecraft/server@2.0.0"]);
@@ -211,6 +212,8 @@ describe("TsCompileFilter.validateSettings", () => {
     test("rejects wrong setting types", () => {
         assert.throws(() => createValidatableFilter({ keepSource: "yes" }).validateSettings(), /"keepSource" must be a boolean/);
         assert.throws(() => createValidatableFilter({ modules: "x" }).validateSettings(), /"modules" must be an array/);
+        assert.throws(() => createValidatableFilter({ exclude: "Tests/**" }).validateSettings(), /"exclude" must be an array/);
+        assert.throws(() => createValidatableFilter({ exclude: [1] }).validateSettings(), /"exclude" must contain only strings/);
     });
 
     test("rejects direct entryPoints configuration", () => {
@@ -282,6 +285,7 @@ describe("TsCompileFilter.validateSettings", () => {
 });
 
 describe("TsCompileFilter.configureEntryPoint", () => {
+    const IGNORES_LETTER_CASE = process.platform === "win32" || process.platform === "darwin";
     let fixture: WorkspaceFixture;
 
     beforeEach(() => {
@@ -312,6 +316,66 @@ describe("TsCompileFilter.configureEntryPoint", () => {
 
         const entryPoints = filter.analyzeSplitBuildEntries().map((analysis) => analysis.entryPoint);
         assert.deepEqual(entryPoints.sort(), ["BP/scripts/src/main.ts", "BP/scripts/src/util/extra.mts"]);
+    });
+
+    for (const pattern of ["Tests/**", "Tests", "./Tests/", "Tests\\**", "Tests/**/*.ts"]) {
+        test(`leaves out the files that "${pattern}" excludes from a split build`, () => {
+            fixture.writeFile("BP/scripts/src/main.ts", "export {};");
+            fixture.writeFile("BP/scripts/src/TestsOther.ts", "export {};");
+            fixture.writeFile("BP/scripts/src/Tests/First.ts", "export {};");
+            fixture.writeFile("BP/scripts/src/Tests/Unit/Second.ts", "export {};");
+
+            const filter = createFixtureFilter(fixture, { buildOptions: { bundle: false }, exclude: [pattern] });
+
+            filter.configureEntryPoint();
+
+            const entryPoints = filter.analyzeSplitBuildEntries().map((analysis) => analysis.entryPoint);
+            assert.deepEqual(entryPoints.sort(), ["BP/scripts/src/TestsOther.ts", "BP/scripts/src/main.ts"]);
+        });
+    }
+
+    for (const pattern of ["tests/**", "tests", "Tests/first.ts"]) {
+        test(`leaves out the files that "${pattern}" excludes with the wrong letter case`, { skip: !IGNORES_LETTER_CASE }, () => {
+            fixture.writeFile("BP/scripts/src/main.ts", "export {};");
+            fixture.writeFile("BP/scripts/src/Tests/First.ts", "export {};");
+
+            const filter = createFixtureFilter(fixture, { buildOptions: { bundle: false }, exclude: [pattern] });
+
+            filter.configureEntryPoint();
+
+            assert.deepEqual(
+                filter.analyzeSplitBuildEntries().map((analysis) => analysis.entryPoint),
+                ["BP/scripts/src/main.ts"]
+            );
+        });
+    }
+
+    test("rejects an exclude list that removes the source entry with the wrong letter case", { skip: !IGNORES_LETTER_CASE }, () => {
+        fixture.writeFile("BP/scripts/src/main.ts", "export {};");
+
+        const filter = createFixtureFilter(fixture, { exclude: ["Main.ts"] });
+
+        assert.throws(() => filter.configureEntryPoint(), /"exclude" must not remove "sourceEntry" \("main\.ts"\)/);
+    });
+
+    test("warns about each exclude pattern that matches no files", async () => {
+        fixture.writeFile("BP/scripts/src/main.ts", "export {};");
+        fixture.writeFile("BP/scripts/src/Tests/First.ts", "export {};");
+
+        const filter = createFixtureFilter(fixture, { exclude: ["Tests/**", "Missing/**"] });
+        const output = await OutputCapture.record(() => filter.configureEntryPoint());
+
+        assert.deepEqual(output.stderrLines, ['Warning: The "exclude" pattern "Missing/**" matches no files in "BP/scripts/src".']);
+    });
+
+    test("rejects an exclude list that removes the source entry", () => {
+        fixture.writeFile("BP/scripts/src/main.ts", "export {};");
+
+        for (const buildOptions of [{ bundle: false }, { bundle: true }]) {
+            const filter = createFixtureFilter(fixture, { buildOptions, exclude: ["*.ts"] });
+
+            assert.throws(() => filter.configureEntryPoint(), /"exclude" must not remove "sourceEntry" \("main\.ts"\)/);
+        }
     });
 
     test("throws when a split build finds no scripts", () => {

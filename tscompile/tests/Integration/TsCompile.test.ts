@@ -69,6 +69,74 @@ describe("TsCompileFilter.run", () => {
         assert.equal(fixture.exists("BP/scripts/util/helper.js"), true);
     });
 
+    test("leaves excluded files out of a split build", async () => {
+        fixture.writeFile("BP/scripts/src/main.ts", 'import type { Example } from "./Tests/Example";\nexport const VALUE: Example = 1;');
+        fixture.writeFile("BP/scripts/src/main.dev.ts", 'import "./main";\nimport "./Tests/Example";');
+        fixture.writeFile("BP/scripts/src/Tests/Example.ts", "export type Example = number;");
+
+        await OutputCapture.record(() => runFilter({ buildOptions: { bundle: false }, exclude: ["main.dev.ts", "Tests/**"] }));
+
+        assert.equal(fixture.exists("BP/scripts/main.js"), true);
+        assert.equal(fixture.exists("BP/scripts/main.dev.js"), false);
+        assert.equal(fixture.exists("BP/scripts/Tests"), false);
+        assert.equal(fixture.exists("BP/scripts/src"), false);
+    });
+
+    for (const bundle of [false, true]) {
+        for (const statement of [
+            'import { example } from "../Tests/Example";\nexample();',
+            'import "../Tests/Example";',
+            'export * from "../Tests/Example";',
+            'void import("../Tests/Example");',
+        ]) {
+            test(`rejects an import of an excluded file when bundle is ${bundle}: ${statement.split("\n")[0]}`, async () => {
+                fixture.writeFile(
+                    "BP/scripts/src/main.ts",
+                    'import { system } from "@minecraft/server";\nimport "./Game/Helper";\nsystem.run;'
+                );
+                fixture.writeFile("BP/scripts/src/Game/Helper.ts", statement);
+                fixture.writeFile("BP/scripts/src/Tests/Example.ts", 'import "./Second";\nexport function example(): void {}');
+                fixture.writeFile("BP/scripts/src/Tests/Second.ts", "export {};");
+
+                await OutputCapture.record(async () => {
+                    await assert.rejects(
+                        runFilter({ buildOptions: { bundle }, exclude: ["Tests/**"] }),
+                        /"BP\/scripts\/src\/Game\/Helper\.ts" imports "BP\/scripts\/src\/Tests\/Example\.ts", but the "exclude" setting/
+                    );
+                });
+
+                assert.equal(fixture.exists("BP/scripts/main.js"), false);
+            });
+        }
+    }
+
+    test(
+        "rejects an import of an excluded file with the wrong letter case on Windows",
+        { skip: process.platform !== "win32" },
+        async () => {
+            fixture.writeFile("BP/scripts/src/main.ts", 'import "./tests/example";');
+            fixture.writeFile("BP/scripts/src/Tests/Example.ts", "export {};");
+
+            await OutputCapture.record(async () => {
+                await assert.rejects(runFilter({ buildOptions: { bundle: false }, exclude: ["Tests/**"] }), /but the "exclude" setting/);
+            });
+        }
+    );
+
+    test("rejects an import of an excluded JSON file", async () => {
+        fixture.writeFile("BP/scripts/src/main.ts", 'import data from "./Tests/data.json";\nconsole.log(data.value);');
+        fixture.writeFile("BP/scripts/src/Tests/data.json", '{ "value": 1 }');
+
+        await OutputCapture.record(async () => {
+            await assert.rejects(
+                runFilter({ exclude: ["Tests/**"] }),
+                /"BP\/scripts\/src\/main\.ts" imports "BP\/scripts\/src\/Tests\/data\.json", but the "exclude" setting/
+            );
+        });
+
+        assert.equal(fixture.exists("BP/scripts/main.js"), false);
+    });
+
     test("leaves the manifest untouched when modification is disabled", async () => {
         fixture.writeFile("BP/scripts/src/main.ts", "console.log(1);");
         const originalManifest = fixture.readText("BP/manifest.json");

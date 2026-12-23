@@ -7,6 +7,9 @@ import JsonTools from "./JsonTools";
  * Creates an esbuild plugin that normalizes JSONC syntax.
  */
 export default class JsonImportPlugin {
+    /** Esbuild namespace of imported JSON files. Esbuild adds it to the file path in the metafile. */
+    static readonly NAMESPACE = "tscompile-json";
+
     /**
      * Creates the plugin instance.
      *
@@ -14,16 +17,16 @@ export default class JsonImportPlugin {
      */
     create(): Plugin {
         return {
-            name: "tscompile-json",
+            name: JsonImportPlugin.NAMESPACE,
             setup(build: PluginBuild): void {
                 build.onResolve({ filter: /\.json$/ }, (args) => {
                     return {
                         path: path.resolve(args.resolveDir, args.path),
-                        namespace: "tscompile-json",
+                        namespace: JsonImportPlugin.NAMESPACE,
                     };
                 });
 
-                build.onLoad({ filter: /\.json$/, namespace: "tscompile-json" }, (args) => {
+                build.onLoad({ filter: /\.json$/, namespace: JsonImportPlugin.NAMESPACE }, (args) => {
                     const contents = fs.readFileSync(args.path, "utf8");
                     const parsed = JsonImportPlugin.parseJson(contents, args.path);
 

@@ -30,6 +30,17 @@ class FilterPaths {
         return path_1.default.resolve(cwd, relativePath);
     }
     /**
+     * Converts a project-relative path into a key that is equal for two paths to the same file.
+     *
+     * @param relativePath - Project-relative path.
+     *
+     * @returns Normalized path. The path is lowercase on Windows and macOS, because their file systems ignore letter case.
+     */
+    static createComparisonKey(relativePath) {
+        const normalizedPath = this.normalizeRelativePath(relativePath);
+        return process.platform === "win32" || process.platform === "darwin" ? normalizedPath.toLowerCase() : normalizedPath;
+    }
+    /**
      * Determines whether one relative path is inside another.
      *
      * @param parentPath - Candidate parent path.

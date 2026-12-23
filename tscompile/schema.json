@@ -42,6 +42,16 @@
             "default": "main.ts",
             "description": "Primary script entry file relative to sourceDir under the Regolith project root. Supported extensions are .ts, .mts, .cts, .js, .mjs, and .cjs. The emitted JavaScript path is derived automatically by changing the extension to .js."
         },
+        "exclude": {
+            "type": "array",
+            "default": [],
+            "description": "Paths or glob patterns of source files to leave out of the build, relative to sourceDir. A folder path excludes every file in the folder. Windows and macOS ignore the letter case of paths. The filter logs a warning when a pattern matches no files. The build fails when a compiled file imports an excluded file or when the list excludes sourceEntry.",
+            "uniqueItems": true,
+            "items": {
+                "type": "string",
+                "minLength": 1
+            }
+        },
         "keepSource": {
             "type": "boolean",
             "default": false,

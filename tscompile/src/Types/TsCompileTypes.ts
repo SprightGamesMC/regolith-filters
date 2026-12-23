@@ -10,6 +10,7 @@ export interface TsCompileSettings {
     debuggerProfile?: string;
     disableManifestModification: boolean;
     enableDebugger: boolean;
+    exclude: string[];
     keepSource: boolean;
     moduleUUID?: string;
     modules: string[];

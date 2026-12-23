@@ -88,6 +88,47 @@ class EsbuildCompiler {
         return this.collectJavaScriptOutputs(buildResult, buildOptions.absWorkingDir || this.projectRoot);
     }
     /**
+     * Rejects imports of excluded source files. A split build does not resolve imports. This method bundles the entry points in memory to find
+     * the imports.
+     *
+     * @param settings - Filter settings.
+     * @param excludedPathKeys - Comparison keys of the excluded files.
+     *
+     * @throws If a compiled file imports an excluded file.
+     */
+    async validateExcludedImports(settings, excludedPathKeys) {
+        if (excludedPathKeys.size === 0) {
+            return;
+        }
+        const buildResult = await esbuild.build({
+            ...this.createBuildOptions(settings.buildOptions),
+            bundle: true,
+            packages: "external",
+            write: false,
+        });
+        const isExcluded = (inputPath) => excludedPathKeys.has(FilterPaths_1.default.createComparisonKey(this.toProjectPath(inputPath)));
+        for (const [inputPath, input] of Object.entries(buildResult.metafile?.inputs ?? {})) {
+            if (isExcluded(inputPath)) {
+                continue;
+            }
+            const excludedImport = input.imports.find((importedFile) => isExcluded(importedFile.path));
+            if (excludedImport) {
+                throw new Error(`"${inputPath}" imports "${this.toProjectPath(excludedImport.path)}", but the "exclude" setting removes that file from the build. Remove the import or change "exclude".`);
+            }
+        }
+    }
+    /**
+     * Converts a metafile input path into a project-relative path. The JSON plugin reports an absolute path after its namespace.
+     *
+     * @param inputPath - Input path from the metafile.
+     *
+     * @returns Project-relative path.
+     */
+    toProjectPath(inputPath) {
+        const filePath = inputPath.replace(`${JsonImportPlugin_1.default.NAMESPACE}:`, "");
+        return FilterPaths_1.default.normalizeRelativePath(path_1.default.relative(this.projectRoot, this.toAbsolutePath(filePath, this.projectRoot)));
+    }
+    /**
      * Creates normalized build options with the filter's enforced defaults.
      *
      * @param buildOptions - Raw build options.
